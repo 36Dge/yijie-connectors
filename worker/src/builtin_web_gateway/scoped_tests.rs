@@ -12,6 +12,8 @@ use uuid::Uuid;
 struct Peer {
     scope: Uuid,
     sends: AtomicUsize,
+    previews: AtomicUsize,
+    credit_dispatches: AtomicUsize,
     reads: AtomicUsize,
     active: AtomicUsize,
     peak: AtomicUsize,
@@ -30,7 +32,24 @@ async fn peer() -> (
         scope: Uuid::new_v4(),
         ..Default::default()
     });
-    async fn admit(HttpState(s): HttpState<Arc<Peer>>, Json(q): Json<Value>) -> Json<Value> {
+    async fn admit(
+        HttpState(s): HttpState<Arc<Peer>>,
+        headers: axum::http::HeaderMap,
+        Json(q): Json<Value>,
+    ) -> Json<Value> {
+        match headers
+            .get("x-yijie-web-phase")
+            .and_then(|v| v.to_str().ok())
+        {
+            Some("preflight") => {
+                s.previews.fetch_add(1, SeqCst);
+            }
+            Some("dispatch") => {
+                s.credit_dispatches.fetch_add(1, SeqCst);
+            }
+            Some("not-dispatched" | "lost-response") => return Json(json!({})),
+            _ => panic!("missing web billing phase"),
+        }
         Json(
             json!({"root_thread_id":q["thread_id"],"root_turn_id":q["turn_id"],"operation_id":q["operation_id"],"scope_id":s.scope,"deadline_unix_ms":now_ms()+45000}),
         )
@@ -146,6 +165,8 @@ async fn scoped_waiter_cancel_keeps_joined_owner_and_reads_are_free() {
     assert_eq!(fact(&reused)["operation_id"], fact(&joined)["operation_id"]);
     assert_eq!(s.sends.load(SeqCst), 1);
     assert_eq!(s.reads.load(SeqCst), 2);
+    assert_eq!(s.previews.load(SeqCst), 3);
+    assert_eq!(s.credit_dispatches.load(SeqCst), 1);
     shutdown.cancel();
     task.await.unwrap();
 }

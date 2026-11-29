@@ -100,11 +100,17 @@ func (o *output) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 func (w *Worker) Execute(ctx context.Context, q wire.ExecutorWorkerRequest) ([]byte, error) {
-	return w.run(ctx, q, "--builtin-web-execute-stdio", "ToolOutput")
+	return w.run(ctx, q, "--builtin-web-execute-stdio", "ToolOutput", nil)
 }
 func (w *Worker) ExecuteObserved(ctx context.Context, q wire.ExecutorWorkerRequest) ([]byte, wire.WebWorkerFacts, error) {
+	return w.executeObserved(ctx, q, nil)
+}
+
+type webUsage struct{ billable *bool }
+
+func (w *Worker) executeObserved(ctx context.Context, q wire.ExecutorWorkerRequest, usage *webUsage) ([]byte, wire.WebWorkerFacts, error) {
 	facts := wire.WebWorkerFacts{Transport: "uncertain", Outcome: "unknown"}
-	body, err := w.run(ctx, q, "--builtin-web-execute-stdio-v2", "WebWorkerEnvelopeV2")
+	body, err := w.run(ctx, q, "--builtin-web-execute-stdio-v2", "WebWorkerEnvelopeV2", usage)
 	if err != nil {
 		return nil, facts, err
 	}
@@ -115,7 +121,7 @@ func (w *Worker) ExecuteObserved(ctx context.Context, q wire.ExecutorWorkerReque
 	body, err = v.Result.MarshalJSON()
 	return body, v.Facts, err
 }
-func (w *Worker) run(ctx context.Context, q wire.ExecutorWorkerRequest, mode, schema string) ([]byte, error) {
+func (w *Worker) run(ctx context.Context, q wire.ExecutorWorkerRequest, mode, schema string, usage *webUsage) ([]byte, error) {
 	select {
 	case w.slots <- struct{}{}:
 	default:
@@ -150,7 +156,15 @@ func (w *Worker) run(ctx context.Context, q wire.ExecutorWorkerRequest, mode, sc
 	defer input.Close()
 	out := &output{ready: make(chan []byte, 1)}
 	command.Stdout = out
-	command.Stderr = newDiagnosticWriter(q.Receipt.OperationId, os.Stderr)
+	diagnostics := newDiagnosticWriter(q.Receipt.OperationId, os.Stderr)
+	command.Stderr = diagnostics
+	if d, ok := diagnostics.(*diagnosticWriter); ok && usage != nil {
+		defer func() {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			usage.billable = d.billable
+		}()
+	}
 	if err = command.Start(); err != nil {
 		keyWriter.Close()
 		return nil, unavailable

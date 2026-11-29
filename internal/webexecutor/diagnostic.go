@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"net/http"
 	"sync"
 
 	"github.com/google/uuid"
@@ -28,6 +29,7 @@ type diagnosticWriter struct {
 	line      []byte
 	dropped   bool
 	count     int
+	billable  *bool
 }
 
 func newDiagnosticWriter(operation string, target io.Writer) io.Writer {
@@ -66,6 +68,11 @@ func (w *diagnosticWriter) emit() {
 	if decoder.Decode(new(any)) != io.EOF {
 		return
 	}
+	if record.Stage == "web_usage" && record.HTTPStatus == nil && record.Field == "" && (record.Event == "billable" || record.Event == "free") {
+		value := record.Event == "billable"
+		w.billable = &value
+		return
+	}
 	valid := false
 	switch record.Stage {
 	case "web_http_send":
@@ -85,6 +92,10 @@ func (w *diagnosticWriter) emit() {
 	}
 	if !valid || (record.Field != "" && record.Event != "invalid_field") {
 		return
+	}
+	if record.Stage == "web_http_response" && record.HTTPStatus != nil && *record.HTTPStatus != http.StatusOK {
+		value := false
+		w.billable = &value
 	}
 	entry := struct {
 		Component   string `json:"component"`

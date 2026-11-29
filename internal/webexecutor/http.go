@@ -39,7 +39,7 @@ func write(w http.ResponseWriter, status int, value any) {
 func failure(w http.ResponseWriter, code string, attempt bool) {
 	write(w, 503, wire.APIError{Error: wire.AppError{Code: wire.AppErrorCode(code), Message: wire.ErrorMessages[code]}, AttemptDispatched: attempt})
 }
-func (h *Handler) call(ctx context.Context, path, name string, request, response any) error {
+func (h *Handler) call(ctx context.Context, path, name string, request, response any, usage *bool) error {
 	body, err := json.Marshal(request)
 	if err != nil {
 		return unavailable
@@ -49,6 +49,13 @@ func (h *Handler) call(ctx context.Context, path, name string, request, response
 		return unavailable
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if usage != nil {
+		value := "0"
+		if *usage {
+			value = "1"
+		}
+		req.Header.Set("X-Yijie-Web-Billable", value)
+	}
 	res, err := h.Client.Do(req)
 	if err != nil {
 		return unavailable
@@ -109,7 +116,7 @@ func (h *Handler) execute(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithDeadline(r.Context(), deadline)
 	defer cancel()
 	var receipt wire.ClaimReceipt
-	if h.call(ctx, "/internal/v1/web-retrieval/claim", "ClaimReceipt", wire.ClaimRequest{OperationId: id, ParameterDigest: q.ParameterDigest, ExecutorInstance: h.Instance}, &receipt) != nil {
+	if h.call(ctx, "/internal/v1/web-retrieval/claim", "ClaimReceipt", wire.ClaimRequest{OperationId: id, ParameterDigest: q.ParameterDigest, ExecutorInstance: h.Instance}, &receipt, nil) != nil {
 		failure(w, "upstream_unavailable", false)
 		return
 	}
@@ -122,8 +129,11 @@ func (h *Handler) execute(w http.ResponseWriter, r *http.Request) {
 	var result []byte
 	var executionErr error
 	facts := wire.WebWorkerFacts{Transport: "uncertain", Outcome: "unknown"}
+	var usage webUsage
 	if v2 {
-		if observed, ok := h.Worker.(interface {
+		if worker, ok := h.Worker.(*Worker); ok {
+			result, facts, executionErr = worker.executeObserved(ctx, workerRequest, &usage)
+		} else if observed, ok := h.Worker.(interface {
 			ExecuteObserved(context.Context, wire.ExecutorWorkerRequest) ([]byte, wire.WebWorkerFacts, error)
 		}); ok {
 			result, facts, executionErr = observed.ExecuteObserved(ctx, workerRequest)
@@ -152,7 +162,7 @@ func (h *Handler) execute(w http.ResponseWriter, r *http.Request) {
 		path = "/internal/v2/web-retrieval/finish"
 		outcome = wire.ClaimFinishV2{Finish: finish, Facts: facts}
 	}
-	if h.call(settlement, path, "OperationStatus", outcome, &status) != nil {
+	if h.call(settlement, path, "OperationStatus", outcome, &status, usage.billable) != nil {
 		failure(w, "outcome_unknown", true)
 		return
 	}

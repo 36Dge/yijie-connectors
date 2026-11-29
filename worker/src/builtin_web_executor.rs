@@ -161,6 +161,10 @@ pub fn run(with_facts: bool) -> io::Result<()> {
         None => error("invalid_arguments"),
     };
     if with_facts {
+        if diagnostic.web_transport() == "uncertain" {
+            // The owned adapter emits its send observation before its only HTTP call.
+            diagnostic.builtin_web_usage(false);
+        }
         let code = output.pointer("/error/code").and_then(Value::as_str);
         let outcome = if code.is_some() {
             "failed"

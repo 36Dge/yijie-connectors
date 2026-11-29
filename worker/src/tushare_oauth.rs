@@ -199,6 +199,19 @@ impl Diagnostic {
         };
         Self(create().map(|file| Arc::new(Mutex::new(file))))
     }
+    // Only the built-in service executor writes a supplier billing fact. The
+    // marketplace adapter uses the customer's own account.
+    pub fn builtin_web_usage(&self, billable: bool) {
+        let builtin = self
+            .0
+            .as_ref()
+            .and_then(|s| s.lock().ok())
+            .is_some_and(|d| matches!(d.sink, DiagnosticSink::ServiceStderr));
+        if builtin {
+            self.append(&serde_json::json!({"schemaVersion":1,"unixMs":SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis(),
+                "stage":"web_usage","event":if billable {"billable"} else {"free"}}));
+        }
+    }
     pub fn web_transport(&self) -> &'static str {
         self.0
             .as_ref()

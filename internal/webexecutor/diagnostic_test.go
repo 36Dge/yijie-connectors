@@ -51,3 +51,21 @@ func TestWebDiagnosticPreservesFetchPolicyRefusal(t *testing.T) {
 		t.Fatal("fetch URL refusal was lost from its operation diagnostics")
 	}
 }
+
+func TestWebBillingReceiptSurvivesProductError(t *testing.T) {
+	for _, row := range []struct {
+		input string
+		want  bool
+	}{
+		{`{"schemaVersion":1,"unixMs":1,"stage":"web_http_response","event":"response","httpStatus":429}`, false},
+		{`{"schemaVersion":1,"unixMs":1,"stage":"web_usage","event":"billable"}`, true},
+		{`{"schemaVersion":1,"unixMs":1,"stage":"web_usage","event":"free"}`, false},
+	} {
+		var out bytes.Buffer
+		w := newDiagnosticWriter("0194a021-f165-7263-8338-29abe996d3c7", &out).(*diagnosticWriter)
+		_, _ = w.Write([]byte(row.input + "\n"))
+		if w.billable == nil || *w.billable != row.want {
+			t.Fatal("supplier disposition lost")
+		}
+	}
+}

@@ -342,6 +342,7 @@ impl WebGateway {
             install,
             &probe,
             deep || fetch,
+            "preflight",
             cancel,
             Duration::from_secs(5),
         )
@@ -431,7 +432,9 @@ impl WebGateway {
             }
         }
         let value = self
-            .submit_operation(&client, install, &operation, deadline, cancel, replay)
+            .submit_operation(
+                &client, install, &operation, &probe, deadline, cancel, replay,
+            )
             .await;
         if let Some(leader) = leader {
             leader.finish(&value);
@@ -445,6 +448,7 @@ impl WebGateway {
         client: &reqwest::Client,
         install: &Value,
         operation: &Value,
+        probe: &Value,
         deadline: u64,
         cancel: &CancellationToken,
         replay: bool,
@@ -461,6 +465,29 @@ impl WebGateway {
         };
         if cancel.is_cancelled() || deadline <= now_ms() {
             return error("cancelled");
+        }
+        if !replay {
+            let result = admit(
+                client,
+                install,
+                probe,
+                false,
+                "dispatch",
+                cancel,
+                Duration::from_secs(5),
+            )
+            .await;
+            if !matches!(&result, Ok((200, rec)) if validate("WebAdmissionReceipt", rec) && rec["operation_id"] == operation["operation_id"])
+            {
+                // The product POST has not been sent, including if the local
+                // admission acknowledgement was lost.
+                no_dispatch(client, install, probe).await;
+                return error("not_entitled");
+            }
+            if cancel.is_cancelled() || deadline <= now_ms() {
+                no_dispatch(client, install, probe).await;
+                return error("cancelled");
+            }
         }
         let url = format!(
             "{}/v1/web-retrieval/operations",
@@ -523,6 +550,9 @@ impl WebGateway {
                 .await;
             }
         }
+        if !replay && response_lost(&response) {
+            lost_response(client, install, probe).await;
+        }
         match response {
             Ok((200, reply)) if validate("ExecutionResult", &reply) => {
                 if cancel.is_cancelled() {
@@ -551,7 +581,12 @@ impl WebGateway {
                     error("outcome_unknown")
                 }
             }
-            Ok((_, reply)) if validate("APIError", &reply) => json!({"error":reply["error"]}),
+            Ok((_, reply)) if validate("APIError", &reply) => {
+                if !replay && reply["attempt_dispatched"] == false {
+                    no_dispatch(client, install, probe).await;
+                }
+                json!({"error":reply["error"]})
+            }
             _ => {
                 if cancel.is_cancelled() {
                     error("cancelled")
@@ -581,16 +616,57 @@ async fn post(
     )
     .await
 }
+// A physical submitter alone can attest this fact. The Host correlates the
+// original private operation even after its native turn has ended.
+fn response_lost(response: &Result<(u16, Value), ()>) -> bool {
+    match response {
+        Err(()) | Ok((502 | 504, _)) => true,
+        Ok((_, problem)) => {
+            problem["attempt_dispatched"] == true
+                && matches!(
+                    problem.pointer("/error/code").and_then(Value::as_str),
+                    Some("timeout" | "outcome_unknown" | "upstream_unavailable")
+                )
+        }
+    }
+}
+
+async fn lost_response(client: &reqwest::Client, install: &Value, probe: &Value) {
+    let _ = admit(
+        client,
+        install,
+        probe,
+        false,
+        "lost-response",
+        &CancellationToken::new(),
+        Duration::from_secs(3),
+    )
+    .await;
+}
+async fn no_dispatch(client: &reqwest::Client, install: &Value, probe: &Value) {
+    let _ = admit(
+        client,
+        install,
+        probe,
+        false,
+        "not-dispatched",
+        &CancellationToken::new(),
+        Duration::from_secs(3),
+    )
+    .await;
+}
 async fn admit(
     client: &reqwest::Client,
     install: &Value,
     probe: &Value,
     v2: bool,
+    phase: &str,
     cancel: &CancellationToken,
     budget: Duration,
 ) -> Result<(u16, Value), ()> {
     let mut request = client
         .post(install["admission_url"].as_str().unwrap_or(""))
+        .header("X-Yijie-Web-Phase", phase)
         .bearer_auth(install["admission_bearer"].as_str().unwrap_or(""))
         .header("content-type", "application/json")
         .body(probe.to_string());
@@ -607,11 +683,22 @@ async fn exchange(
     if budget.is_zero() {
         return Err(());
     }
-    tokio::select! {biased;_=cancel.cancelled()=>Err(()),r=async{
-     let mut resp=request.timeout(budget).send().await.map_err(|_|())?;let status=resp.status().as_u16();let mut bytes=Vec::new();
-     while let Some(chunk)=resp.chunk().await.map_err(|_|())?{if bytes.len()+chunk.len()>69632{return Err(())}bytes.extend_from_slice(&chunk);}
-     Ok((status,serde_json::from_slice(&bytes).map_err(|_|())?))
-    }=>r}
+    tokio::select! {
+        biased;
+        _ = cancel.cancelled() => Err(()),
+        result = async {
+            let mut response = request.timeout(budget).send().await.map_err(|_| ())?;
+            let status = response.status().as_u16();
+            let mut body = Vec::new();
+            while let Some(chunk) = response.chunk().await.map_err(|_| ())? {
+                if body.len() + chunk.len() > 69632 {
+                    return Ok((status, Value::Null));
+                }
+                body.extend_from_slice(&chunk);
+            }
+            Ok((status, serde_json::from_slice(&body).unwrap_or(Value::Null)))
+        } => result,
+    }
 }
 impl ServerHandler for WebGateway {
     fn get_info(&self) -> ServerInfo {
@@ -687,6 +774,25 @@ fn gateway_receipt(body: Value, feedback: Feedback) -> CallToolResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn lost_web_post_waives_only_missing_response() {
+        assert!(response_lost(&Err(())));
+        assert!(response_lost(&Ok((502, Value::Null))));
+        assert!(response_lost(&Ok((504, Value::Null))));
+        assert!(response_lost(&Ok((
+            503,
+            serde_json::json!({"attempt_dispatched":true,"error":{"code":"timeout"}})
+        ))));
+        assert!(!response_lost(&Ok((
+            200,
+            serde_json::json!({"state":"completed"})
+        ))));
+        assert!(!response_lost(&Ok((
+            400,
+            serde_json::json!({"attempt_dispatched":false})
+        ))));
+    }
+
     #[tokio::test]
     async fn builtin_dispatch_wait_reuses_capacity_and_honors_native_cancellation() {
         let gateway = WebGateway::default();

@@ -192,11 +192,17 @@ impl Request {
         let mut refreshed = false;
         loop {
             let Some(grant) = self.grant(gateway) else {
+                if reference.is_none() {
+                    no_dispatch(&self.client, &self.install, &self.probe).await;
+                }
                 return Reply::failure("not_entitled", "uncertain", reference);
             };
             let token = grant["bearer"].as_str().unwrap_or("");
             let id = reference.unwrap_or(self.id());
             if cancel.is_cancelled() || self.remaining().is_zero() {
+                if reference.is_none() {
+                    no_dispatch(&self.client, &self.install, &self.probe).await;
+                }
                 return Reply::failure("cancelled", "uncertain", Some(id));
             }
             let fetch = self.operation["tool"] == "kimi_web_fetch";
@@ -206,7 +212,11 @@ impl Request {
                 None=>self.client.post(format!("{}/v2/web-retrieval/{collection}",self.origin())).bearer_auth(token)
                     .header("content-type","application/json").body(json!({"scope_id":self.scope(),"request":self.operation,"deadline_unix_ms":self.deadline()}).to_string())
             };
-            match exchange(req, cancel, self.remaining()).await {
+            let response = exchange(req, cancel, self.remaining()).await;
+            if reference.is_none() && response_lost(&response) {
+                lost_response(&self.client, &self.install, &self.probe).await;
+            }
+            match response {
                 Ok((200, result)) if Reply::accepts(&result, id, reference, fetch) => {
                     return Reply::from_wire(result);
                 }
@@ -238,6 +248,9 @@ impl Request {
                         }
                     }
                     let before = reference.is_none() && problem["attempt_dispatched"] == false;
+                    if before {
+                        no_dispatch(&self.client, &self.install, &self.probe).await;
+                    }
                     return Reply::failure(
                         code,
                         if before {
@@ -290,11 +303,13 @@ impl Request {
             &self.install,
             &self.probe,
             true,
+            "dispatch",
             cancel,
             self.remaining().min(Duration::from_secs(5)),
         )
         .await;
         let Ok((200, admission)) = fresh else {
+            no_dispatch(&self.client, &self.install, &self.probe).await;
             return Reply::failure(
                 if cancel.is_cancelled() {
                     "cancelled"
@@ -309,6 +324,7 @@ impl Request {
             || admission["scope_id"] != self.scope()
             || admission["operation_id"] != self.id()
         {
+            no_dispatch(&self.client, &self.install, &self.probe).await;
             return Reply::failure("not_entitled", "not_dispatched", None);
         }
         let mut admitted = self.clone();
@@ -317,17 +333,23 @@ impl Request {
                 .min(admission["deadline_unix_ms"].as_u64().unwrap_or(0))
         );
         if admitted.remaining() < reserve {
+            no_dispatch(&self.client, &self.install, &self.probe).await;
             return Reply::failure("busy", "not_dispatched", None);
         }
-        {
+        let can_submit = {
             let mut state = g.0.lock().expect("web state");
-            let Some(flight) = state.scoped.get_mut(key).filter(|f| f.owner == self.id()) else {
-                return Reply::failure("cancelled", "not_dispatched", None);
-            };
-            if cancel.is_cancelled() {
-                return Reply::failure("cancelled", "not_dispatched", None);
-            }
-            flight.submitted = true;
+            state
+                .scoped
+                .get_mut(key)
+                .filter(|f| f.owner == self.id() && !cancel.is_cancelled())
+                .is_some_and(|flight| {
+                    flight.submitted = true;
+                    true
+                })
+        };
+        if !can_submit {
+            no_dispatch(&self.client, &self.install, &self.probe).await;
+            return Reply::failure("cancelled", "not_dispatched", None);
         }
         let r = admitted.call(g, None, cancel).await;
         drop(slot);

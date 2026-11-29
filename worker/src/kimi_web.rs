@@ -498,6 +498,22 @@ impl Backend {
             diagnostic.validation_issue("web_decode", "result");
             ErrorCode::InvalidResponse
         })?;
+        if reply.status == 200 {
+            let billable = if fetch {
+                value
+                    .get("markdown")
+                    .and_then(Value::as_str)
+                    .map(|s| !s.trim().is_empty())
+            } else {
+                value
+                    .get("search_results")
+                    .and_then(Value::as_array)
+                    .map(|items| !items.is_empty())
+            };
+            if let Some(billable) = billable {
+                diagnostic.builtin_web_usage(billable);
+            }
+        }
         if !self.permit.1.safe(&value) {
             return Err(ErrorCode::InvalidResponse.into());
         }
