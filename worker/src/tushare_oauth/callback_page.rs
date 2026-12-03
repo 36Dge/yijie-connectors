@@ -18,32 +18,32 @@ pub(super) fn result(name: &str, outcome: Result<(), Failure>) -> Response {
     let (title, detail, mark) = match outcome {
         Ok(()) => (
             "授权成功",
-            format!("你已授权易界访问{connector}。"),
+            format!("你已授权易界 AI 访问{connector}。"),
             Mark::Success,
         ),
         Err(Failure::Cancelled) => (
             "授权已取消",
-            format!("如需连接{connector}，请返回易界重新授权。"),
+            format!("如需连接{connector}，请返回易界 AI 重新授权。"),
             Mark::Closed,
         ),
         Err(Failure::Expired) => (
             "授权已过期",
-            format!("请返回易界，重新发起{connector}的授权。"),
+            format!("请返回易界 AI，重新发起{connector}的授权。"),
             Mark::Time,
         ),
         Err(Failure::VaultUnavailable) => (
             "授权未能保存",
-            format!("请检查本机钥匙串，然后返回易界重新连接{connector}。"),
+            format!("请检查本机钥匙串，然后返回易界 AI 重新连接{connector}。"),
             Mark::Attention,
         ),
         Err(Failure::CleanupPending) => (
-            "请在易界确认授权状态",
-            format!("易界仍在处理{connector}的授权，请返回应用查看进度。"),
+            "请在易界 AI 确认授权状态",
+            format!("易界 AI 仍在处理{connector}的授权，请返回应用查看进度。"),
             Mark::Time,
         ),
         Err(Failure::NotAuthorized | Failure::InvalidMetadata | Failure::Unavailable) => (
             "授权未完成",
-            format!("易界未能完成{connector}的授权。请返回应用后重试。"),
+            format!("易界 AI 未能完成{connector}的授权。请返回应用后重试。"),
             Mark::Attention,
         ),
     };
@@ -56,7 +56,7 @@ pub(super) fn already_handled(name: &str) -> Response {
         StatusCode::GONE,
         "此授权链接已使用",
         &format!(
-            "请返回易界，查看<strong><bdi>{}</bdi></strong>的授权状态。",
+            "请返回易界 AI，查看<strong><bdi>{}</bdi></strong>的授权状态。",
             escape(name)
         ),
         Mark::Time,

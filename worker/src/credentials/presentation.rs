@@ -20,7 +20,7 @@ pub(super) enum Status {
 fn document(content: &str, script_nonce: &str) -> String {
     let artwork = &SORFTIME[SORFTIME.find("<svg").expect("reviewed SVG")..];
     format!(
-        r#"<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>连接 Sorftime · 易界</title><style>{TOKENS}{STYLE}</style></head><body><header class="brand" aria-label="易界"><span class="brand-light" aria-hidden="true">{BRAND_LIGHT}</span><span class="brand-dark" aria-hidden="true">{BRAND_DARK}</span><span>易界</span></header><main><section class="card" aria-labelledby="title"><div class="artwork" aria-hidden="true">{artwork}</div>{content}</section></main><script nonce="{script_nonce}">{SCRIPT}</script></body></html>"#,
+        r#"<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>连接 Sorftime · 易界 AI</title><style>{TOKENS}{STYLE}</style></head><body><header class="brand" aria-label="易界 AI"><span class="brand-light" aria-hidden="true">{BRAND_LIGHT}</span><span class="brand-dark" aria-hidden="true">{BRAND_DARK}</span><span>易界 AI</span></header><main><section class="card" aria-labelledby="title"><div class="artwork" aria-hidden="true">{artwork}</div>{content}</section></main><script nonce="{script_nonce}">{SCRIPT}</script></body></html>"#,
     )
 }
 
@@ -40,7 +40,7 @@ pub(super) fn form(state: &FormState, error: Option<&str>) -> Response {
             StatusCode::OK
         },
         &format!(
-            r#"<h1 id="title" aria-live="polite">连接 Sorftime</h1><p class="description" id="description">连接你的账号，在易界中使用 Sorftime 数据。</p>
+            r#"<h1 id="title" aria-live="polite">连接 Sorftime</h1><p class="description" id="description">连接你的账号，在易界 AI 中使用 Sorftime 数据。</p>
 <form method="post" action="{path}" autocomplete="off" data-remaining-ms="{remaining}">
 <input type="hidden" name="nonce" value="{nonce}"><input type="hidden" name="name" value="Authorization"><input type="hidden" name="scheme" value="bearer">
 <div class="field-heading"><label for="account-sk">Account-SK</label><a class="key-link" href="https://open.sorftime.com/mcp" target="_blank" rel="noopener noreferrer">获取 Account-SK ↗</a></div>
@@ -62,12 +62,12 @@ pub(super) fn form(state: &FormState, error: Option<&str>) -> Response {
 
 pub(super) fn status(code: StatusCode, state: Status) -> Response {
     let (title, description) = match state {
-        Status::Submitted => ("连接请求已提交", "请回到易界查看 Sorftime 的连接结果。"),
+        Status::Submitted => ("连接请求已提交", "请回到易界 AI 查看 Sorftime 的连接结果。"),
         Status::Cancelled => ("已取消连接", "未保存本次输入的密钥。"),
-        Status::Expired => ("连接页面已过期", "请回到易界，重新打开 Sorftime 连接页面。"),
+        Status::Expired => ("连接页面已过期", "请回到易界 AI，重新打开 Sorftime 连接页面。"),
         Status::Processed => (
             "连接页面已结束",
-            "请回到易界查看连接状态，或重新打开连接页面。",
+            "请回到易界 AI 查看连接状态，或重新打开连接页面。",
         ),
     };
     response(

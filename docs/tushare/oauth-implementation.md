@@ -22,9 +22,9 @@ Native SQL33 只存非secret payload、脱敏 observation 与一次性 browserOp
 
 ### 浏览器授权结果与返回应用
 
-共用 OAuth 回调的连接器使用目录中的服务名称。浏览器收到凭据交换和钥匙串提交的最终结果后显示弹窗。首次回调的 HTTP 200 仍表示收到了重定向，已消费的回调在监听期间返回 410。用户点击“返回易界应用”时，macOS 打开固定链接 `yijie://connectors/return` 并恢复主窗口。该链接只用于窗口激活，不携带授权参数。
+共用 OAuth 回调的连接器使用目录中的服务名称。浏览器收到凭据交换和钥匙串提交的最终结果后显示弹窗。首次回调的 HTTP 200 仍表示收到了重定向，已消费的回调在监听期间返回 410。用户点击“返回易界 AI”时，macOS 打开固定链接 `yijie://connectors/return` 并恢复主窗口。该链接只用于窗口激活，不携带授权参数。
 
-`contract-impact = semantic`。变化限于 worker 面向浏览器的结果呈现及其返回时机，以及 macOS 窗口唤起。公共 provider IPC、OAuth redirect URI、凭据存储和工具启用语义沿用既有约定。可先更新桌面端，再更新 worker。混用版本或回退任一端时，用户均可从程序坞返回易界。
+`contract-impact = semantic`。变化限于 worker 面向浏览器的结果呈现及其返回时机，以及 macOS 窗口唤起。公共 provider IPC、OAuth redirect URI、凭据存储和工具启用语义沿用既有约定。可先更新桌面端，再更新 worker。混用版本或回退任一端时，用户均可从程序坞返回易界 AI。
 
 ## 下一步真实只读资格
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>{title} · 易界</title>
+  <title>{title} · 易界 AI</title>
   <link rel="icon" href="data:,">
   <style nonce="{nonce}">{tokens}{style}</style>
 </head>
@@ -18,7 +18,7 @@
   <header>
     <span class="wordmark">
       <svg viewBox="0 0 400 400" aria-hidden="true" focusable="false"><use href="#brand-art"/></svg>
-      易界
+      易界 AI
     </span>
     <span class="context">连接器授权</span>
   </header>
@@ -30,7 +30,7 @@
       <h1 id="result-title">{title}</h1>
       <p id="result-detail">{detail}</p>
       <a class="return" id="return-app" href="yijie://connectors/return" rel="noreferrer">
-        返回易界应用
+        返回易界 AI
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>
       </a>
       <p class="hint" id="return-hint" role="status">返回应用后，可以关闭此页。</p>
@@ -39,7 +39,7 @@
   <script nonce="{nonce}">
     if (location.search || location.hash) history.replaceState(null, "", location.pathname);
     document.getElementById("return-app").addEventListener("click", () => {{
-      document.getElementById("return-hint").textContent = "若应用未打开，可从程序坞切回易界。";
+      document.getElementById("return-hint").textContent = "若应用未打开，可从程序坞切回易界 AI。";
     }});
   </script>
 </body>

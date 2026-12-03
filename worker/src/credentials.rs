@@ -226,7 +226,7 @@ async fn page(State(state): State<FormState>, headers: HeaderMap) -> Response {
         if state.service == "sorftime" {
             return presentation::status(StatusCode::GONE, presentation::Status::Expired);
         }
-        return reply(StatusCode::GONE, "配置窗口已失效，请返回易界。".into());
+        return reply(StatusCode::GONE, "配置窗口已失效，请返回易界 AI。".into());
     }
     if state.service == "sorftime" {
         return presentation::form(&state, None);
@@ -235,7 +235,7 @@ async fn page(State(state): State<FormState>, headers: HeaderMap) -> Response {
         return reply(
             StatusCode::OK,
             format!(
-                r#"<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>易界 Google 日历配置</title><style>body{{font:16px system-ui;max-width:600px;margin:8vh auto;padding:24px}}label{{display:block;margin:20px 0}}input:not([type=checkbox]),button{{width:100%;padding:10px;box-sizing:border-box}}button{{background:#d3f36b;border:1px solid #333;border-radius:8px}}</style><h1>配置 Google 日历</h1><p>需要加入 Google Workspace 开发者预览，并在 Google Cloud 项目启用 Calendar API 与 Calendar MCP API。</p><p>创建 Web OAuth 应用，并将授权重定向 URI 设置为：<code>{callback}</code></p><form method="post" action="{path}" autocomplete="off"><input type="hidden" name="nonce" value="{nonce}"><label>OAuth Client ID<input name="client_id" maxlength="256" required autocomplete="off"></label><label>OAuth Client Secret<input name="client_secret" type="password" maxlength="4096" required autocomplete="off"></label><label><input name="allow_event_updates" type="checkbox" value="yes">申请创建和修改日程权限（每次仍需批准；删除操作暂不开放）</label><button>保存并准备 Google 授权</button></form><p>应用配置与令牌仅保存在本机钥匙串。填写后继续前往 Google 完成账号授权。</p></html>"#,
+                r#"<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>易界 AI Google 日历配置</title><style>body{{font:16px system-ui;max-width:600px;margin:8vh auto;padding:24px}}label{{display:block;margin:20px 0}}input:not([type=checkbox]),button{{width:100%;padding:10px;box-sizing:border-box}}button{{background:#d3f36b;border:1px solid #333;border-radius:8px}}</style><h1>配置 Google 日历</h1><p>需要加入 Google Workspace 开发者预览，并在 Google Cloud 项目启用 Calendar API 与 Calendar MCP API。</p><p>创建 Web OAuth 应用，并将授权重定向 URI 设置为：<code>{callback}</code></p><form method="post" action="{path}" autocomplete="off"><input type="hidden" name="nonce" value="{nonce}"><label>OAuth Client ID<input name="client_id" maxlength="256" required autocomplete="off"></label><label>OAuth Client Secret<input name="client_secret" type="password" maxlength="4096" required autocomplete="off"></label><label><input name="allow_event_updates" type="checkbox" value="yes">申请创建和修改日程权限（每次仍需批准；删除操作暂不开放）</label><button>保存并准备 Google 授权</button></form><p>应用配置与令牌仅保存在本机钥匙串。填写后继续前往 Google 完成账号授权。</p></html>"#,
                 callback = crate::google_calendar::CALLBACK,
                 path = state.path,
                 nonce = state.nonce
@@ -269,7 +269,7 @@ async fn page(State(state): State<FormState>, headers: HeaderMap) -> Response {
     reply(
         StatusCode::OK,
         format!(
-            r#"<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>易界连接器安全配置</title><style>body{{font:16px system-ui;max-width:600px;margin:10vh auto;padding:24px;color:#242424;background:#fff}}label{{display:block;margin:20px 0}}input,select,button{{box-sizing:border-box;width:100%;padding:12px;margin-top:8px;font:inherit}}button{{background:#d3f36b;border:1px solid #333;border-radius:8px}}small{{display:block;line-height:1.6}}</style><h1>配置 {title}</h1><p>凭据直接交给本机易界连接器并保存到系统钥匙串，不进入对话或模型。</p>{guidance}<form method="post" action="{path}" autocomplete="off"><input type="hidden" name="nonce" value="{nonce}"><label>{field_label}<input name="name" value="{name}" maxlength="128" required {locked} autocomplete="off"></label><small>请按服务方提供的接入文档填写。固定参数由易界提供，请直接填写凭据值。</small><label>凭据格式<select name="scheme">{scheme_options}</select></label><label>凭据<input name="value" type="password" maxlength="4096" required autocomplete="off"></label><button type="submit">保存到系统钥匙串</button></form><p>此窗口只保存配置，不代表连接或工具调用已成功。返回易界查看检查结果。</p></html>"#,
+            r#"<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>易界 AI 连接器安全配置</title><style>body{{font:16px system-ui;max-width:600px;margin:10vh auto;padding:24px;color:#242424;background:#fff}}label{{display:block;margin:20px 0}}input,select,button{{box-sizing:border-box;width:100%;padding:12px;margin-top:8px;font:inherit}}button{{background:#d3f36b;border:1px solid #333;border-radius:8px}}small{{display:block;line-height:1.6}}</style><h1>配置 {title}</h1><p>凭据直接交给本机易界 AI 连接器并保存到系统钥匙串，不进入对话或模型。</p>{guidance}<form method="post" action="{path}" autocomplete="off"><input type="hidden" name="nonce" value="{nonce}"><label>{field_label}<input name="name" value="{name}" maxlength="128" required {locked} autocomplete="off"></label><small>请按服务方提供的接入文档填写。固定参数由易界 AI 提供，请直接填写凭据值。</small><label>凭据格式<select name="scheme">{scheme_options}</select></label><label>凭据<input name="value" type="password" maxlength="4096" required autocomplete="off"></label><button type="submit">保存到系统钥匙串</button></form><p>此窗口只保存配置，不代表连接或工具调用已成功。返回易界 AI 查看检查结果。</p></html>"#,
             title = escape(&spec.display_name),
             path = state.path,
             nonce = state.nonce,
@@ -384,15 +384,15 @@ async fn submit(
     } else if result {
         reply(
             StatusCode::OK,
-            "已接收配置，请返回易界确认钥匙串保存和连接检查结果。此页面可关闭。".into(),
+            "已接收配置，请返回易界 AI 确认钥匙串保存和连接检查结果。此页面可关闭。".into(),
         )
     } else {
-        reply(StatusCode::GONE, "配置已处理或取消，请返回易界。".into())
+        reply(StatusCode::GONE, "配置已处理或取消，请返回易界 AI。".into())
     }
 }
 async fn continue_google(State(state): State<FormState>, headers: HeaderMap) -> Response {
     if !current(&state, &headers) || state.service != crate::google_calendar::SERVICE {
-        return reply(StatusCode::GONE, "授权已失效，请返回易界。".into());
+        return reply(StatusCode::GONE, "授权已失效，请返回易界 AI。".into());
     }
     let view = state.view.lock().expect("configuration");
     if let Some(value) = view
@@ -412,7 +412,7 @@ async fn continue_google(State(state): State<FormState>, headers: HeaderMap) -> 
     reply(
         StatusCode::OK,
         format!(
-            r#"<p>正在准备授权；若易界已显示错误，请返回易界处理。</p><a href="{}/continue">继续 Google 授权</a>"#,
+            r#"<p>正在准备授权；若易界 AI 已显示错误，请返回易界 AI 处理。</p><a href="{}/continue">继续 Google 授权</a>"#,
             state.path
         ),
     )

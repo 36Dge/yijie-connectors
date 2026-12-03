@@ -25,7 +25,7 @@
     form.hidden = true;
     document.getElementById('privacy').hidden = true;
     title.textContent = '连接页面已过期';
-    description.textContent = '请回到易界，重新打开 Sorftime 连接页面。';
+    description.textContent = '请回到易界 AI，重新打开 Sorftime 连接页面。';
     document.getElementById('status-note').hidden = false;
   };
   toggle.addEventListener('click', () => {
