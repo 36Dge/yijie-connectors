@@ -16,6 +16,7 @@ mod scoped;
 #[cfg(test)]
 mod scoped_tests;
 mod search_reuse;
+mod tls;
 #[derive(Default)]
 struct Feedback {
     legacy_reused: bool,
@@ -319,14 +320,12 @@ impl WebGateway {
         if !validate("OperationRequest", &operation) {
             return error("invalid_arguments");
         }
-        let Ok(client) = reqwest::Client::builder()
-            .no_proxy()
-            .retry(reqwest::retry::never())
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(45))
-            .build()
-        else {
-            return error("upstream_unavailable");
+        let client = match tls::client(install["api_origin"].as_str().expect("validated origin")) {
+            Ok(client) => client,
+            Err(reason) => {
+                tls::record(id, reason);
+                return error("upstream_unavailable");
+            }
         };
         let probe = json!({"process_epoch":install["control"]["process_epoch"],"binding_epoch":install["control"]["binding_epoch"],"operation_id":id,"thread_id":thread,"turn_id":turn});
         let deep = operation["tool"] == "kimi_web_search_pro";
@@ -613,6 +612,7 @@ async fn post(
             .body(body.to_string()),
         cancel,
         budget,
+        body["operation_id"].as_str().expect("validated operation"),
     )
     .await
 }
@@ -673,12 +673,19 @@ async fn admit(
     if v2 {
         request = request.header("Accept", "application/vnd.yijie.web-admission.v2+json");
     }
-    exchange(request, cancel, budget).await
+    exchange(
+        request,
+        cancel,
+        budget,
+        probe["operation_id"].as_str().expect("validated probe"),
+    )
+    .await
 }
 async fn exchange(
     request: reqwest::RequestBuilder,
     cancel: &CancellationToken,
     budget: Duration,
+    operation_id: &str,
 ) -> Result<(u16, Value), ()> {
     if budget.is_zero() {
         return Err(());
@@ -687,7 +694,11 @@ async fn exchange(
         biased;
         _ = cancel.cancelled() => Err(()),
         result = async {
-            let mut response = request.timeout(budget).send().await.map_err(|_| ())?;
+            let mut response = request.timeout(budget).send().await.map_err(|err| {
+                if let Some(reason) = tls::peer_failure(&err) {
+                    tls::record(operation_id, reason);
+                }
+            })?;
             let status = response.status().as_u16();
             let mut body = Vec::new();
             while let Some(chunk) = response.chunk().await.map_err(|_| ())? {

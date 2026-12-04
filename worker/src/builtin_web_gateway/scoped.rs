@@ -212,7 +212,7 @@ impl Request {
                 None=>self.client.post(format!("{}/v2/web-retrieval/{collection}",self.origin())).bearer_auth(token)
                     .header("content-type","application/json").body(json!({"scope_id":self.scope(),"request":self.operation,"deadline_unix_ms":self.deadline()}).to_string())
             };
-            let response = exchange(req, cancel, self.remaining()).await;
+            let response = exchange(req, cancel, self.remaining(), self.id()).await;
             if reference.is_none() && response_lost(&response) {
                 lost_response(&self.client, &self.install, &self.probe).await;
             }

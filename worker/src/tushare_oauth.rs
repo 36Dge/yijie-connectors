@@ -278,6 +278,12 @@ impl Diagnostic {
     pub fn validation_issue(&self, stage: &'static str, field: &'static str) {
         self.append(&serde_json::json!({"schemaVersion":1,"unixMs":SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis(),"stage":stage,"event":"invalid_field","field":field,"httpStatus":null,"safeFailure":null}));
     }
+    pub fn web_tls_failure(&self, operation: &str, reason: &'static str) {
+        self.append(
+            &serde_json::json!({"schemaVersion":1, "unixMs":crate::builtin_web_executor::now_ms(),
+            "stage":"web_gateway_tls", "event":"failed", "operationId":operation, "reason":reason}),
+        );
+    }
     pub fn emit(
         &self,
         stage: Stage,
